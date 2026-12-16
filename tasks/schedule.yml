@@ -1,0 +1,18 @@
+---
+# Runs this repo every 6 hours, offset so it lands after the main ansible_pull run.
+- name: Schedule ansible-pull for this repo
+  block:
+    - name: Install cron entry
+      ansible.builtin.cron:
+        name: "ansible-pull-ha"
+        minute: "{{ ha_pull_cron_minute }}"
+        hour: "{{ ha_pull_cron_hour }}"
+        job: >-
+          sleep $(/usr/bin/shuf -i 0-299 -n 1);
+          /usr/bin/ansible-pull -o -U {{ ha_pull_repo }}
+          --vault-password-file {{ ha_vault_file }} -C main > /dev/null
+        user: root
+  rescue:
+    - name: Count failure
+      ansible.builtin.set_fact:
+        failure_counter: "{{ failure_counter | int + 1 }}"

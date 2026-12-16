@@ -1,0 +1,75 @@
+---
+# ansible_pull_ha: HA failover setup. Runs AFTER the main ansible_pull repo (see tasks/schedule.yml).
+# Safe to re-run. Only touches what it owns: the ha-failover controller, the hafailover user,
+# its sudoers/sshd drop-ins, and its timers. Never touches michel, keys, or the main repo's files.
+- name: Converge HA failover
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/main.yml
+  vars:
+    failure_counter: 0
+    my_role: "{{ ha_roles[ansible_facts['hostname']] | default('none') }}"
+    task_list: "{{ role_tasks[my_role] | default([]) }}"
+
+  pre_tasks:
+    - name: Report role
+      ansible.builtin.debug:
+        msg: "{{ ansible_facts['hostname'] }} -> role {{ my_role }} -> {{ task_list }}"
+
+    - name: Load vaulted secrets (keys, PushOver)
+      ansible.builtin.include_vars:
+        file: vars/vault.yml
+      when: my_role != 'none'
+      no_log: true
+
+  tasks:
+    - name: Run role tasks
+      ansible.builtin.include_tasks: "tasks/{{ item }}.yml"
+      loop: "{{ task_list }}"
+
+  post_tasks:
+    - name: Send PushOver summary
+      ansible.builtin.uri:
+        url: https://api.pushover.net/1/messages.json
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ pushover_token }}"
+          user: "{{ pushover_user }}"
+          title: "ansible_pull_ha: {{ ansible_facts['hostname'] }}"
+          message: "Role {{ my_role }}: {{ 'OK' if failure_counter | int == 0 else (failure_counter | string + ' task group(s) failed') }}"
+          priority: "{{ 0 if failure_counter | int == 0 else 1 }}"
+      when:
+        - my_role != 'none'
+        - pushover_token is defined
+        - pushover_user is defined
+      failed_when: false
+      no_log: true
+      changed_when: false
+
+    - name: Fail the run if any task group failed
+      ansible.builtin.fail:
+        msg: "{{ failure_counter }} task group(s) failed, see the output above"
+      when: failure_counter | int > 0
+
+  handlers:
+    - name: Reload sshd
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Restart dnsmasq
+      ansible.builtin.service:
+        name: dnsmasq
+        state: restarted
+    - name: Apply ARC cap
+      ansible.builtin.copy:
+        dest: /sys/module/zfs/parameters/zfs_arc_max
+        content: "{{ ha_zfs_arc_max_bytes }}"
+        mode: "0644"
+      failed_when: false

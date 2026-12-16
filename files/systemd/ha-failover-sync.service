@@ -1,0 +1,10 @@
+[Unit]
+Description=ha-failover replication (home -> off-site)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ha-failover sync
+TimeoutStartSec=3h
+Nice=10
