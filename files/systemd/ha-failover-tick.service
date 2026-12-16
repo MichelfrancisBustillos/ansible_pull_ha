@@ -1,0 +1,9 @@
+[Unit]
+Description=ha-failover health checks and state machine
+After=network-online.target pve-cluster.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ha-failover tick
+TimeoutStartSec=1800

@@ -1,0 +1,12 @@
+---
+# Plaintext template only. The real file is vars/vault.yml, encrypted with the shared vault password:
+#   ansible-vault encrypt --vault-password-file /home/michel/.vault_pass.txt vars/vault.yml
+# Never commit an unencrypted vars/vault.yml.
+pushover_token: ""
+pushover_user: ""
+kuma_push_url: ""            # optional
+ha_ssh_public_key: "ssh-ed25519 AAAA... ha-failover@offsite"
+ha_ssh_private_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  ...
+  -----END OPENSSH PRIVATE KEY-----

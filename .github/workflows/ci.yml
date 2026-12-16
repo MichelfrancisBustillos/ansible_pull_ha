@@ -1,0 +1,14 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  lint-and-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible-lint yamllint
+      - run: ansible-lint --profile production local.yml tasks
+      - name: Controller dry run (stubs, no real hosts)
+        run: sudo python3 tests/test_dryrun.py -v   # needs 127.0.0.1:443 for the internet probe

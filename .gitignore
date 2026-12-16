@@ -1,0 +1,9 @@
+# never commit secrets or private keys
+vars/vault.yml.dec
+*.env
+*.key
+ha-failover
+!files/ha-failover.py
+!files/ha-failover.pub
+__pycache__/
+.ansible/

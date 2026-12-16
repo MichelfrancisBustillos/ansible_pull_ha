@@ -1,0 +1,30 @@
+---
+# Which hosts play which role. Anything not listed here is skipped (the play does nothing).
+#   offsite  : the off-site Proxmox node that runs the ha-failover controller
+#   home_pve : home Proxmox hosts that the controller manages over SSH
+ha_roles:
+  blazewake: home_pve
+  computron: home_pve
+  OmegaOne: offsite
+
+role_tasks:
+  offsite: [offsite_node, schedule]
+  home_pve: [home_pve, schedule]
+
+# --- home_pve ---
+ha_ssh_user: hafailover
+# Restrict the controller's key to the off-site node's source address. In Tailscale userspace
+# networking, inbound connections may arrive from 127.0.0.1; verify in the first drill, then fill in.
+# "" = no from= restriction (the key is still limited to a restricted sudo set).
+ha_ssh_from: ""
+
+# --- offsite ---
+ha_zfs_arc_max_bytes: 4294967296       # 4 GiB, leaves the rest for the standby CTs
+ha_offsite_dnsmasq_listen: ""          # "" = no local DNS; else the host's LAN IP, e.g. 10.20.0.2
+ha_offsite_hosts: {}                   # name -> ip, served by dnsmasq and /etc/hosts. e.g. {"authentik.katoteros.org": "10.20.0.12"}
+
+# --- schedule (new repo runs AFTER the existing one, whose cron is 0 */6 + up to 15 min random sleep) ---
+ha_pull_repo: https://github.com/MichelfrancisBustillos/ansible_pull_ha.git
+ha_pull_cron_minute: "40"
+ha_pull_cron_hour: "*/6"
+ha_vault_file: /home/michel/.vault_pass.txt

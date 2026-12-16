@@ -1,0 +1,8 @@
+[Unit]
+Description=ha-failover daily housekeeping (standby config drift, snapshot pruning)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ha-failover drift
+ExecStart=/usr/local/sbin/ha-failover prune

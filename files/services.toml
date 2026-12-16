@@ -1,0 +1,52 @@
+# /etc/ha-failover/services.toml  -  the ONLY file you edit to add or change a protected service.
+# Deployed to the off-site node by ansible_pull_ha. Values marked CHANGE_ME must be filled in
+# before the off-site play will install anything (it fails fast on leftovers).
+#
+# All times are in "ticks" (the tick timer runs every minute) or minutes as noted.
+
+[global]
+ssh_user   = "hafailover"                  # limited user on the home PVE hosts
+ssh_key    = "/root/.ssh/ha-failover"      # generated on the off-site node by the play
+joplin_url = "CHANGE_ME"                   # link to the runbook note, shown in PushOver messages
+internet_probes = ["1.1.1.1", "9.9.9.9"]   # off-site internet check; if both fail the controller does nothing ("blind")
+heartbeat_url   = ""                       # optional second opinion on "is home up" (Uptime Kuma push/status URL). "" = off
+
+fail_threshold_min     = 5     # home unhealthy this many ticks in a row -> failover
+failback_stable_min    = 15    # home reachable this many ticks in a row -> failback
+start_timeout_s        = 300   # how long a started CT group has to become healthy
+dataset_sync_timeout_s = 900   # per-dataset syncoid timeout
+file_sync_min          = 15    # Library rsync interval (the sync timer runs every 5 min)
+sync_stale_min         = 30    # alert if no successful dataset replication for this long
+
+offsite_bridge     = "vmbr0"   # bridge the standby CTs attach to at the off-site
+offsite_vlan_tag   = ""        # "" = untagged
+offsite_nameserver = ""        # "" = keep whatever the home CT config has
+
+[group.bookorbit]
+order = ["authentik", "booklore"]   # start order; stop order is reversed. Authentik must be up first.
+
+[group.bookorbit.ct.authentik]
+vmid            = 112
+home_node       = "computron"
+home_health     = "CHANGE_ME"       # e.g. http://authentik.katoteros.org:9000/-/health/live/  (home CT directly, not via Caddy)
+offsite_health  = "CHANGE_ME"       # same check against the off-site CT
+ip4             = "CHANGE_ME"       # e.g. 10.20.0.12/24  (static on the off-site LAN; "" keeps DHCP)
+gw4             = "CHANGE_ME"
+mounts          = []
+
+[group.bookorbit.ct.booklore]
+vmid            = 104
+home_node       = "blazewake"
+home_health     = "CHANGE_ME"
+offsite_health  = "CHANGE_ME"
+ip4             = "CHANGE_ME"
+gw4             = "CHANGE_ME"
+# The home CT bind-mounts /mnt/Ark. Off-site, only Library exists, replicated to the Bulk pool.
+mounts          = ["mp0: /Bulk/library,mp=/mnt/Ark/Library"]
+
+# Plain-directory sync (not a ZFS dataset). Pulled by rsync from the home host, which has the CIFS mount.
+[[group.bookorbit.files]]
+host        = "blazewake"
+src         = "/mnt/Ark/Library/"
+dst         = "/Bulk/library/"
+mount_check = "/mnt/Ark"            # sync is refused if this is not a mountpoint on the home host

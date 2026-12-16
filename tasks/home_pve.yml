@@ -1,0 +1,62 @@
+---
+# Home Proxmox hosts: give the off-site controller a narrow, auditable way in.
+# Revert: tasks/revert note in README ("Revoking access").
+- name: Prepare home PVE host for the off-site controller
+  block:
+    - name: Install replication helper packages
+      ansible.builtin.apt:
+        name: [lzop, mbuffer, pv, rsync]
+        state: present
+        install_recommends: false
+
+    - name: Create the hafailover user
+      ansible.builtin.user:
+        name: "{{ ha_ssh_user }}"
+        shell: /bin/bash
+        create_home: true
+        password_lock: true
+        comment: "ha-failover controller (off-site)"
+
+    - name: Authorize the controller key
+      ansible.posix.authorized_key:
+        user: "{{ ha_ssh_user }}"
+        key: "{{ ha_ssh_public_key }}"
+        key_options: "{{ ('from=\"' + ha_ssh_from + '\",') if ha_ssh_from else '' }}no-agent-forwarding,no-port-forwarding,no-X11-forwarding"
+        exclusive: true
+
+    - name: Install limited sudoers
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/hafailover
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+        content: |
+          # Managed by ansible_pull_ha. Only what the off-site ha-failover controller needs.
+          {{ ha_ssh_user }} ALL=(root) NOPASSWD: /usr/sbin/pct status *, /usr/sbin/pct start *, /usr/sbin/pct shutdown *, /usr/sbin/pct config *
+          {{ ha_ssh_user }} ALL=(root) NOPASSWD: /usr/sbin/zfs, /usr/sbin/zpool
+
+    - name: Allow the user through sshd (drop-in; main sshd_config is left alone)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/61-hafailover.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by ansible_pull_ha
+          AllowUsers {{ ha_ssh_user }}
+      notify: Reload sshd
+      # AllowUsers lines accumulate across the main file and drop-ins, so michel/ansible/root/claude stay allowed.
+      # Same pattern as the existing 60-caddysync.conf. Revert: delete this file and reload sshd.
+
+    - name: Validate sshd config before anything reloads
+      ansible.builtin.command: sshd -t
+      changed_when: false
+  rescue:
+    - name: Remove the sshd drop-in if it may be the cause
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/61-hafailover.conf
+        state: absent
+    - name: Count failure
+      ansible.builtin.set_fact:
+        failure_counter: "{{ failure_counter | int + 1 }}"

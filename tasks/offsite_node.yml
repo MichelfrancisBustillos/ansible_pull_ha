@@ -1,0 +1,150 @@
+---
+# Off-site Proxmox node: install and run the ha-failover controller.
+# Secrets and keys come from vars/vault.yml (ansible-vault, shared vault password) and are written root-only (0600).
+- name: Configure off-site node
+  block:
+    - name: Refuse to install with unfilled placeholders in services.toml
+      ansible.builtin.assert:
+        that: "'CHANGE_ME' not in lookup('file', playbook_dir + '/files/services.toml')"
+        fail_msg: "files/services.toml still contains CHANGE_ME values."
+
+    - name: Install packages
+      ansible.builtin.apt:
+        name: [sanoid, lzop, mbuffer, pv, rsync, prometheus-node-exporter]
+        state: present
+        install_recommends: false
+
+    - name: Cap the ZFS ARC
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/zfs-arc.conf
+        mode: "0644"
+        content: "options zfs zfs_arc_max={{ ha_zfs_arc_max_bytes }}\n"
+      notify: Apply ARC cap
+
+    - name: Create config and state directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+      loop: [/etc/ha-failover, /var/lib/ha-failover]
+
+    - name: Create the node-exporter textfile directory
+      ansible.builtin.file:
+        path: /var/lib/prometheus/node-exporter
+        state: directory
+        mode: "0755"
+
+    - name: Create /root/.ssh
+      ansible.builtin.file:
+        path: /root/.ssh
+        state: directory
+        mode: "0700"
+
+    - name: Deploy the controller SSH key (from the vault)
+      ansible.builtin.copy:
+        content: "{{ item.content }}\n"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - {dest: /root/.ssh/ha-failover, content: "{{ ha_ssh_private_key }}", mode: "0600"}
+        - {dest: /root/.ssh/ha-failover.pub, content: "{{ ha_ssh_public_key }}", mode: "0644"}
+      loop_control:
+        label: "{{ item.dest }}"
+      no_log: true
+
+    - name: Write PushOver credentials (from the vault)
+      ansible.builtin.copy:
+        content: |
+          PUSHOVER_TOKEN={{ pushover_token }}
+          PUSHOVER_USER={{ pushover_user }}
+        dest: /etc/ha-failover/secrets.env
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Write the Uptime Kuma push URL (optional, from the vault)
+      ansible.builtin.copy:
+        content: "{{ kuma_push_url }}\n"
+        dest: /etc/ha-failover/kuma_push_url
+        owner: root
+        group: root
+        mode: "0600"
+      when: kuma_push_url | default('') | length > 0
+      no_log: true
+
+    - name: Install the controller
+      ansible.builtin.copy:
+        src: ha-failover.py
+        dest: /usr/local/sbin/ha-failover
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install services.toml
+      ansible.builtin.copy:
+        src: services.toml
+        dest: /etc/ha-failover/services.toml
+        owner: root
+        group: root
+        mode: "0640"
+
+    - name: Install systemd units
+      ansible.builtin.copy:
+        src: "systemd/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - ha-failover-tick.service
+        - ha-failover-tick.timer
+        - ha-failover-sync.service
+        - ha-failover-sync.timer
+        - ha-failover-daily.service
+        - ha-failover-daily.timer
+      notify: Reload systemd
+
+    - name: Reload systemd now (timers are enabled next)
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: [ha-failover-tick.timer, ha-failover-sync.timer, ha-failover-daily.timer]
+
+    - name: Static name resolution for the off-site (dnsmasq)
+      when: ha_offsite_dnsmasq_listen | length > 0
+      block:
+        - name: Install dnsmasq
+          ansible.builtin.apt:
+            name: dnsmasq
+            state: present
+            install_recommends: false
+
+        - name: Serve the protected service names
+          ansible.builtin.copy:
+            dest: /etc/dnsmasq.d/ha-offsite.conf
+            mode: "0644"
+            content: |
+              # Managed by ansible_pull_ha
+              listen-address={{ ha_offsite_dnsmasq_listen }}
+              bind-interfaces
+              no-resolv
+              server=1.1.1.1
+              server=9.9.9.9
+              {% for name, ip in ha_offsite_hosts.items() %}
+              address=/{{ name }}/{{ ip }}
+              {% endfor %}
+          notify: Restart dnsmasq
+  rescue:
+    - name: Count failure
+      ansible.builtin.set_fact:
+        failure_counter: "{{ failure_counter | int + 1 }}"
