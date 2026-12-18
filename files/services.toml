@@ -1,5 +1,5 @@
 # /etc/ha-failover/services.toml  -  the ONLY file you edit to add or change a protected service.
-# Deployed to the off-site node by ansible_pull_ha. Values marked CHANGE_ME must be filled in
+# Deployed to the off-site node by ansible_pull_ha. Placeholder values must be filled in
 # before the off-site play will install anything (it fails fast on leftovers).
 #
 # All times are in "ticks" (the tick timer runs every minute) or minutes as noted.
@@ -7,7 +7,7 @@
 [global]
 ssh_user   = "hafailover"                  # limited user on the home PVE hosts
 ssh_key    = "/root/.ssh/ha-failover"      # generated on the off-site node by the play
-joplin_url = "CHANGE_ME"                   # link to the runbook note, shown in PushOver messages
+joplin_url = "joplin://x-callback-url/openNote?id=14ea8ecf97024c2b8d83e95c914bba92"  # link to the runbook note, shown in PushOver messages
 internet_probes = ["1.1.1.1", "9.9.9.9"]   # off-site internet check; if both fail the controller does nothing ("blind")
 heartbeat_url   = ""                       # optional second opinion on "is home up" (Uptime Kuma push/status URL). "" = off
 
@@ -28,19 +28,19 @@ order = ["authentik", "booklore"]   # start order; stop order is reversed. Authe
 [group.bookorbit.ct.authentik]
 vmid            = 112
 home_node       = "computron"
-home_health     = "CHANGE_ME"       # e.g. http://authentik.example.org:9000/-/health/live/  (home CT directly, not via Caddy)
-offsite_health  = "CHANGE_ME"       # same check against the off-site CT
-ip4             = "CHANGE_ME"       # e.g. 10.20.0.12/24  (static on the off-site LAN; "" keeps DHCP)
-gw4             = "CHANGE_ME"
+home_health     = "http://192.168.97.214/-/health/live/"   # home CT directly (not via Caddy); port 80, 9000 is not exposed
+offsite_health  = "http://192.168.99.121/-/health/live/"   # same check against the off-site CT
+ip4             = "192.168.99.121/24"   # TEMPORARY: OmegaOne is staged on the home Management VLAN; change when it moves off-site
+gw4             = "192.168.99.1"
 mounts          = []
 
 [group.bookorbit.ct.booklore]
 vmid            = 104
 home_node       = "blazewake"
-home_health     = "CHANGE_ME"
-offsite_health  = "CHANGE_ME"
-ip4             = "CHANGE_ME"
-gw4             = "CHANGE_ME"
+home_health     = "http://192.168.97.43:6060/"   # no dedicated health route found; unknown paths return the SPA page, so "/" is the check
+offsite_health  = "http://192.168.99.122:6060/"
+ip4             = "192.168.99.122/24"   # TEMPORARY, see authentik
+gw4             = "192.168.99.1"
 # The home CT bind-mounts /mnt/Ark. Off-site, only Library exists, replicated to the Bulk pool.
 mounts          = ["mp0: /Bulk/library,mp=/mnt/Ark/Library"]
 
