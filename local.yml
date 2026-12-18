@@ -11,7 +11,7 @@
     - vars/main.yml
   vars:
     failure_counter: 0
-    my_role: "{{ ha_roles[ansible_facts['hostname']] | default('none') }}"
+    my_role: "{{ ha_roles[ansible_facts['hostname'] | lower] | default('none') }}"
     task_list: "{{ role_tasks[my_role] | default([]) }}"
 
   pre_tasks:

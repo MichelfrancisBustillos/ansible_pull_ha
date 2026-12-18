@@ -508,6 +508,14 @@ class TestSync(Base):
         self.ticks(1)
         self.assertEqual(sum("REPLICATION STALE" in t for t in self.titles()), 1)
 
+    def test_sync_with_unseeded_standby_reports_instead_of_crashing(self):
+        (self.t / "lxc" / "104.conf").unlink()
+        rc, out = self.run_ctl("sync")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("Traceback", out)
+        self.run_ctl("sync")
+        self.assertTrue(self.has_notif("REPLICATION FAILING"))
+
     def test_busy_lock_skips_run(self):
         f = open(self.t / "run" / "ha-failover-bookorbit.lock", "w")
         fcntl.flock(f, fcntl.LOCK_EX)

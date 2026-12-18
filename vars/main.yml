@@ -3,9 +3,10 @@
 #   offsite  : the off-site Proxmox node that runs the ha-failover controller
 #   home_pve : home Proxmox hosts that the controller manages over SSH
 ha_roles:
+  # keys are lowercase; the play lowercases the hostname before looking it up
   blazewake: home_pve
   computron: home_pve
-  OmegaOne: offsite
+  omegaone: offsite
 
 role_tasks:
   offsite: [offsite_node, schedule]
@@ -21,6 +22,11 @@ ha_ssh_from: ""
 # --- offsite ---
 ha_zfs_arc_max_bytes: 4294967296       # 4 GiB, leaves the rest for the standby CTs
 ha_offsite_dnsmasq_listen: ""          # "" = no local DNS; else the host's LAN IP, e.g. 10.20.0.2
+# TEMPORARY while OmegaOne is staged on the home Management VLAN: reach the home PVE hosts by LAN address.
+# When it moves off-site, point these at addresses reachable from there (kernel-mode Tailscale + routes).
+ha_hosts:
+  computron.katoteros.org: 192.168.99.211
+  blazewake.katoteros.org: 192.168.99.6
 ha_offsite_hosts: {}                   # name -> ip, served by dnsmasq and /etc/hosts. e.g. {"authentik.example.org": "10.20.0.12"}
 
 # --- schedule (new repo runs AFTER the existing one, whose cron is 0 */6 + up to 15 min random sleep) ---

@@ -8,6 +8,15 @@
         that: "'CHANGE_ME' not in lookup('file', playbook_dir + '/files/services.toml')"
         fail_msg: "files/services.toml still contains CHANGE_ME values."
 
+    - name: Pin the home PVE hosts' names (public DNS wildcard would send them to Cloudflare)
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ansible_pull_ha"
+        block: |
+          {% for name, ip in ha_hosts.items() %}
+          {{ ip }} {{ name }}
+          {% endfor %}
+
     - name: Install packages
       ansible.builtin.apt:
         name: [sanoid, lzop, mbuffer, pv, rsync, prometheus-node-exporter]
@@ -23,12 +32,14 @@
 
     - name: Create config and state directories
       ansible.builtin.file:
-        path: "{{ item }}"
+        path: "{{ ha_dir }}"
         state: directory
         owner: root
         group: root
         mode: "0750"
       loop: [/etc/ha-failover, /var/lib/ha-failover]
+      loop_control:
+        loop_var: ha_dir
 
     - name: Create the node-exporter textfile directory
       ansible.builtin.file:

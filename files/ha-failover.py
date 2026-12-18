@@ -80,7 +80,7 @@ def run(cmd, timeout=60, pidfile=None):
 def ssh(cfg, node, remote, timeout=30):
     g = cfg["global"]
     return run(["ssh", "-i", g["ssh_key"], "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
-                f"{g['ssh_user']}@{node}", remote], timeout)
+                "-o", "StrictHostKeyChecking=accept-new", f"{g['ssh_user']}@{node}", remote], timeout)
 
 
 def http_ok(url, t=5):
@@ -225,9 +225,13 @@ def off_readonly(ct):
 def sync_ct(cfg, ct, direction, timeout, pidfile=None):
     g = cfg["global"]
     remote = f"{g['ssh_user']}@{ct['home_node']}"
-    for ds in datasets(ct):
+    try:
+        dss = datasets(ct)
+    except OSError as e:                       # standby CT not onboarded yet
+        return False, f"CT {ct['vmid']}: {e}"
+    for ds in dss:
         src, dst = (f"{remote}:{ds}", ds) if direction == "pull" else (ds, f"{remote}:{ds}")
-        rc, out = run(["syncoid", "--sshkey", g["ssh_key"], "--quiet", src, dst], timeout, pidfile)
+        rc, out = run(["syncoid", "--sshkey", g["ssh_key"], "--sshoption=StrictHostKeyChecking=accept-new", "--quiet", src, dst], timeout, pidfile)
         if rc:
             return False, f"{ds}: {out[-300:]}"
     return True, ""
@@ -235,7 +239,7 @@ def sync_ct(cfg, ct, direction, timeout, pidfile=None):
 
 def sync_files(cfg, group, direction, timeout=900, pidfile=None):
     g = cfg["global"]
-    rsh = f"ssh -i {g['ssh_key']} -o BatchMode=yes -o ConnectTimeout=5"
+    rsh = f"ssh -i {g['ssh_key']} -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
     for f in group.get("files", []):
         if ssh(cfg, f["host"], f"mountpoint -q {f['mount_check']}")[0]:
             return False, f"{f['host']}: {f['mount_check']} is not mounted"
@@ -585,7 +589,7 @@ def cmd_onboard(cfg, name, ctname):
     conf = standby_conf(cfg, txt, ct)
     for ds in datasets_from(conf):
         log(f"seeding {ds} (full send, can take a while)")
-        rc, out = run(["syncoid", "--sshkey", g["ssh_key"],
+        rc, out = run(["syncoid", "--sshkey", g["ssh_key"], "--sshoption=StrictHostKeyChecking=accept-new",
                        f"{g['ssh_user']}@{ct['home_node']}:{ds}", ds], 6 * 3600)
         print(out)
         if rc:

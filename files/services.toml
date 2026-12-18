@@ -27,7 +27,7 @@ order = ["authentik", "booklore"]   # start order; stop order is reversed. Authe
 
 [group.bookorbit.ct.authentik]
 vmid            = 112
-home_node       = "computron"
+home_node       = "computron.katoteros.org"
 home_health     = "http://192.168.97.214/-/health/live/"   # home CT directly (not via Caddy); port 80, 9000 is not exposed
 offsite_health  = "http://192.168.99.121/-/health/live/"   # same check against the off-site CT
 ip4             = "192.168.99.121/24"   # TEMPORARY: OmegaOne is staged on the home Management VLAN; change when it moves off-site
@@ -36,7 +36,7 @@ mounts          = []
 
 [group.bookorbit.ct.booklore]
 vmid            = 104
-home_node       = "blazewake"
+home_node       = "blazewake.katoteros.org"
 home_health     = "http://192.168.97.43:6060/"   # no dedicated health route found; unknown paths return the SPA page, so "/" is the check
 offsite_health  = "http://192.168.99.122:6060/"
 ip4             = "192.168.99.122/24"   # TEMPORARY, see authentik
@@ -46,7 +46,7 @@ mounts          = ["mp0: /Bulk/library,mp=/mnt/Ark/Library"]
 
 # Plain-directory sync (not a ZFS dataset). Pulled by rsync from the home host, which has the CIFS mount.
 [[group.bookorbit.files]]
-host        = "blazewake"
+host        = "blazewake.katoteros.org"
 src         = "/mnt/Ark/Library/"
 dst         = "/Bulk/library/"
 mount_check = "/mnt/Ark"            # sync is refused if this is not a mountpoint on the home host
