@@ -1,0 +1,16 @@
+#!/bin/sh
+# Managed by ansible_pull_ha. Usage: ha-standby-nat up|down  (idempotent; called from /etc/network/interfaces.d/ha-failover)
+op="$1"
+rule() {
+    if [ "$op" = up ]; then
+        iptables -t nat -C "$@" 2>/dev/null || iptables -t nat -A "$@"
+    else
+        iptables -t nat -D "$@" 2>/dev/null || true
+    fi
+}
+# standby CTs reach the internet through the uplink
+rule POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
+# home Caddy reaches the standbys through the tailnet: omegaone:<port> -> CT
+{% for f in ha_standby_forwards %}
+rule PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }}
+{% endfor %}

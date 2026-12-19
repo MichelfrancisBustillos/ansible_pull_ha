@@ -23,6 +23,15 @@
         state: present
         install_recommends: false
 
+    - name: NAT and port-forward rules for the standby bridge
+      ansible.builtin.template:
+        src: ha-standby-nat.j2
+        dest: /usr/local/sbin/ha-standby-nat
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Apply standby NAT rules
+
     - name: Private routed bridge for the standby CTs
       ansible.builtin.copy:
         dest: /etc/network/interfaces.d/ha-failover
@@ -35,12 +44,8 @@
               bridge-ports none
               bridge-stp off
               bridge-fd 0
-              post-up iptables -t nat -C POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE || iptables -t nat -A POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
-              post-down iptables -t nat -D POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE || true
-          {% for f in ha_standby_forwards %}
-              post-up iptables -t nat -C PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }} || iptables -t nat -A PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }}
-              post-down iptables -t nat -D PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }} || true
-          {% endfor %}
+              post-up /usr/local/sbin/ha-standby-nat up
+              post-down /usr/local/sbin/ha-standby-nat down
       notify: Bring up standby bridge
 
     - name: Enable IPv4 forwarding (standby bridge and Tailscale subnet routing)
