@@ -494,6 +494,10 @@ def cmd_sync(cfg):
         if not all(http_ok(ct["home_health"]) for _, ct in cts(g)):
             log(f"{name}: home unhealthy, not replicating from it")
             continue
+        missing = [ct["vmid"] for _, ct in cts(g) if not (PVE_LXC / f"{ct['vmid']}.conf").exists()]
+        if missing:
+            log(f"{name}: standby CT(s) {missing} not onboarded yet, skipping sync")
+            continue
         pf = syncpid_file(name)
         try:
             with Lock(name):
@@ -512,7 +516,7 @@ def cmd_sync(cfg):
                 fp = STATE / f"{name}.files"
                 last = float(fp.read_text()) if fp.exists() else 0
                 if g.get("files") and time.time() - last >= gl["file_sync_min"] * 60:
-                    ok, err = sync_files(cfg, g, "pull", 900, pf)
+                    ok, err = sync_files(cfg, g, "pull", gl["file_sync_timeout_s"], pf)
                     if ok:
                         fp.write_text(str(time.time()))
                     else:

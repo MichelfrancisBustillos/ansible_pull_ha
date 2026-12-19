@@ -181,6 +181,7 @@ failback_stable_min=15
 start_timeout_s=3
 dataset_sync_timeout_s=30
 file_sync_min=15
+file_sync_timeout_s=30
 sync_stale_min=30
 offsite_bridge="vmbr9"
 offsite_vlan_tag=""
@@ -508,13 +509,15 @@ class TestSync(Base):
         self.ticks(1)
         self.assertEqual(sum("REPLICATION STALE" in t for t in self.titles()), 1)
 
-    def test_sync_with_unseeded_standby_reports_instead_of_crashing(self):
+    def test_sync_skips_group_until_standby_onboarded(self):
         (self.t / "lxc" / "104.conf").unlink()
-        rc, out = self.run_ctl("sync")
-        self.assertEqual(rc, 0, out)
+        for _ in range(3):
+            rc, out = self.run_ctl("sync")
+            self.assertEqual(rc, 0, out)
         self.assertNotIn("Traceback", out)
-        self.run_ctl("sync")
-        self.assertTrue(self.has_notif("REPLICATION FAILING"))
+        self.assertIn("not onboarded", out)
+        self.assertEqual(self.notifs, [], "setup in progress is not a replication failure")
+        self.assertFalse([c for c in self.calls() if c.startswith(("syncoid", "rsync"))])
 
     def test_busy_lock_skips_run(self):
         f = open(self.t / "run" / "ha-failover-bookorbit.lock", "w")
@@ -607,7 +610,7 @@ class TestShippedConfig(unittest.TestCase):
         cfg = tomllib.loads((REPO / "files" / "services.toml").read_text())
         g = cfg["global"]
         for k in ("ssh_user", "ssh_key", "joplin_url", "internet_probes", "fail_threshold_min",
-                  "failback_stable_min", "start_timeout_s", "dataset_sync_timeout_s", "file_sync_min",
+                  "failback_stable_min", "start_timeout_s", "dataset_sync_timeout_s", "file_sync_min", "file_sync_timeout_s",
                   "sync_stale_min", "offsite_bridge"):
             self.assertIn(k, g)
         for name, grp in cfg["group"].items():
