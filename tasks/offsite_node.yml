@@ -48,6 +48,13 @@
               post-down /usr/local/sbin/ha-standby-nat down
       notify: Bring up standby bridge
 
+    # The main repo's UFW denies routed traffic by default; the standby CTs need internet egress.
+    # (tailscale0 <-> vmbr1 forwarding is allowed by Tailscale's own ts-forward chain.)
+    - name: Allow the standby bridge to reach the internet through UFW
+      ansible.builtin.command: ufw route allow in on {{ ha_standby_bridge }} out on {{ ha_uplink }}
+      register: ha_ufw_route
+      changed_when: "'Skipping' not in ha_ufw_route.stdout"
+
     - name: Enable IPv4 forwarding (standby bridge and Tailscale subnet routing)
       ansible.posix.sysctl:
         name: net.ipv4.ip_forward
