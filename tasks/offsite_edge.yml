@@ -8,6 +8,12 @@
     - ha_edge_cf_api_token is defined
     - ha_edge_tunnel_token is defined
   block:
+    - name: Let the unprivileged CT's root traverse to the staging directory
+      ansible.builtin.file:
+        path: "{{ ha_edge_staging | dirname }}"
+        state: directory
+        mode: "0711"
+
     - name: Staging directory (owned by the CT's root)
       ansible.builtin.file:
         path: "{{ ha_edge_staging }}"

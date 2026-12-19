@@ -14,9 +14,11 @@ say "template"
 pveam list local | grep -q "$TPL" || pveam download local "$TPL"
 
 if ! pct status "$ID" >/dev/null 2>&1; then
+  # local-lvm on purpose: the Storage pool (consumer SATA SSD) manages ~2 MB/s of small writes, which made the
+  # image build and package installs take hours. The edge CT holds nothing that cannot be rebuilt.
   say "create CT $ID"
   pct create "$ID" "local:vztmpl/$TPL" --hostname edge-offsite --cores 2 --memory 2048 --swap 512 \
-    --rootfs "Storage:16" --net0 "name=eth0,bridge={{ ha_standby_bridge }},ip=$IP/24,gw={{ ha_standby_bridge_cidr.split('/')[0] }}" \
+    --rootfs "local-lvm:16" --net0 "name=eth0,bridge={{ ha_standby_bridge }},ip=$IP/24,gw={{ ha_standby_bridge_cidr.split('/')[0] }}" \
     --nameserver 1.1.1.1 --features nesting=1,keyctl=1 --unprivileged 1 --onboot 0 \
     --mp0 "$STAGE,mp=/opt/edge,ro=1" --description "Off-site edge: Caddy + cloudflared. Started/stopped by ha-failover."
 fi
