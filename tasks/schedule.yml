@@ -10,8 +10,22 @@
         job: >-
           sleep $(/usr/bin/shuf -i 0-299 -n 1);
           /usr/bin/ansible-pull -o -U {{ ha_pull_repo }}
-          --vault-password-file {{ ha_vault_file }} -C main > /dev/null
+          --vault-password-file {{ ha_vault_file }} -C main >> /var/log/ansible-pull-ha.log 2>&1
         user: root
+    - name: Rotate the pull log
+      ansible.builtin.copy:
+        dest: /etc/logrotate.d/ansible-pull-ha
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          /var/log/ansible-pull-ha.log {
+              weekly
+              rotate 4
+              compress
+              missingok
+              notifempty
+          }
   rescue:
     - name: Count failure
       ansible.builtin.set_fact:
