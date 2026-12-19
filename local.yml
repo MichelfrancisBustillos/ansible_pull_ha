@@ -68,7 +68,7 @@
         name: dnsmasq
         state: restarted
     - name: Bring up standby bridge
-      ansible.builtin.command: ifup {{ ha_standby_bridge }}
+      ansible.builtin.command: ifreload -a
       changed_when: true
     - name: Apply ARC cap
       ansible.builtin.copy:

@@ -27,6 +27,11 @@ ha_standby_bridge: vmbr1
 ha_standby_bridge_cidr: 10.88.0.1/24
 ha_standby_subnet: 10.88.0.0/24
 ha_uplink: vmbr0                       # standby CTs reach the internet through this, NATed
+# Home Caddy reaches the standbys through the tailnet: <omegaone tailnet name>:<port> -> standby CT.
+# Add a line here for every service in services.toml that Caddy fronts.
+ha_standby_forwards:
+  - {port: 8112, to: "10.88.0.121:80"}      # authentik
+  - {port: 8104, to: "10.88.0.122:6060"}    # booklore
 ha_offsite_dnsmasq_listen: ""          # "" = no local DNS; else the host's LAN IP, e.g. 10.20.0.2
 # TEMPORARY while OmegaOne is staged on the home Management VLAN: reach the home PVE hosts by LAN address.
 # When it moves off-site, point these at addresses reachable from there (kernel-mode Tailscale + routes).

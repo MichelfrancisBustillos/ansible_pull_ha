@@ -35,8 +35,12 @@
               bridge-ports none
               bridge-stp off
               bridge-fd 0
-              post-up iptables -t nat -A POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
-              post-down iptables -t nat -D POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
+              post-up iptables -t nat -C POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE || iptables -t nat -A POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
+              post-down iptables -t nat -D POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE || true
+          {% for f in ha_standby_forwards %}
+              post-up iptables -t nat -C PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }} || iptables -t nat -A PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }}
+              post-down iptables -t nat -D PREROUTING -i tailscale0 -p tcp --dport {{ f.port }} -j DNAT --to-destination {{ f.to }} || true
+          {% endfor %}
       notify: Bring up standby bridge
 
     - name: Enable IPv4 forwarding (standby bridge and Tailscale subnet routing)
