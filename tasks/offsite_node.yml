@@ -55,16 +55,17 @@
 
     - name: Deploy the controller SSH key (from the vault)
       ansible.builtin.copy:
-        content: "{{ item.content }}\n"
-        dest: "{{ item.dest }}"
+        content: "{{ ha_key.content }}\n"
+        dest: "{{ ha_key.dest }}"
         owner: root
         group: root
-        mode: "{{ item.mode }}"
+        mode: "{{ ha_key.mode }}"
       loop:
         - {dest: /root/.ssh/ha-failover, content: "{{ ha_ssh_private_key }}", mode: "0600"}
         - {dest: /root/.ssh/ha-failover.pub, content: "{{ ha_ssh_public_key }}", mode: "0644"}
       loop_control:
-        label: "{{ item.dest }}"
+        loop_var: ha_key
+        label: "{{ ha_key.dest }}"
       no_log: true
 
     - name: Write PushOver credentials (from the vault)
