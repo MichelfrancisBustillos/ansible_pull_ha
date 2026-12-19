@@ -49,6 +49,18 @@
       # AllowUsers lines accumulate across the main file and drop-ins, so michel/ansible/root/claude stay allowed.
       # Same pattern as the existing 60-caddysync.conf. Revert: delete this file and reload sshd.
 
+    - name: Never fail2ban-ban the controller (a config gap must not become a lockout)
+      ansible.builtin.copy:
+        dest: /etc/fail2ban/jail.d/hafailover.local
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by ansible_pull_ha. Revert: delete this file and reload fail2ban.
+          [sshd]
+          ignoreip = 127.0.0.1/8 ::1 192.168.1.40 {{ ha_controller_ips | join(' ') }}
+      notify: Reload fail2ban
+
     - name: Validate sshd config before anything reloads
       ansible.builtin.command: sshd -t
       changed_when: false

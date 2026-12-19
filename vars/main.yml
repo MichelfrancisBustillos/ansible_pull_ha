@@ -18,6 +18,8 @@ ha_ssh_user: hafailover
 # networking, inbound connections may arrive from 127.0.0.1; verify in the first drill, then fill in.
 # "" = no from= restriction (the key is still limited to a restricted sudo set).
 ha_ssh_from: ""
+# Source addresses of the off-site controller (LAN while staged, tailnet once moved). Never fail2ban-banned on the home hosts.
+ha_controller_ips: ["192.168.99.120", "100.85.235.20"]
 
 # --- offsite ---
 ha_zfs_arc_max_bytes: 4294967296       # 4 GiB, leaves the rest for the standby CTs
