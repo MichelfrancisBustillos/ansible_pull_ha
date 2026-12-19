@@ -9,7 +9,7 @@ ha_roles:
   omegaone: offsite
 
 role_tasks:
-  offsite: [offsite_node, schedule]
+  offsite: [offsite_node, offsite_edge, schedule]
   home_pve: [home_pve, schedule]
 
 # --- home_pve ---
@@ -32,8 +32,18 @@ ha_uplink: vmbr0                       # standby CTs reach the internet through 
 # Home Caddy reaches the standbys through the tailnet: <omegaone tailnet name>:<port> -> standby CT.
 # Add a line here for every service in services.toml that Caddy fronts.
 ha_standby_forwards:
-  - {port: 8112, to: "10.88.0.121:80"}      # authentik
-  - {port: 8104, to: "10.88.0.122:6060"}    # booklore
+  - {port: 8112, to: "10.88.0.121:80", hosts: ["auth.katoteros.org"]}                                 # authentik
+  - {port: 8104, to: "10.88.0.122:6060", hosts: ["library.katoteros.org", "audiobooks.katoteros.org"]}  # booklore
+# `hosts` also drive the off-site edge Caddy (see tasks/offsite_edge.yml).
+
+# Off-site edge: Caddy + a second cloudflared connector for tunnel "Neverland", in its own CT.
+# It runs ONLY while off-site is active (ha-failover starts/stops it via edge_vmid in services.toml).
+ha_edge_vmid: 113
+ha_edge_ip: 10.88.0.123
+ha_edge_staging: /var/lib/ha-failover/edge     # bind-mounted read-only into the CT at /opt/edge
+ha_edge_owner: 100000                           # root of the unprivileged CT
+ha_edge_net: 172.30.0.0/24                      # docker network inside the CT
+ha_edge_net_cloudflared: 172.30.0.3
 ha_offsite_dnsmasq_listen: ""          # "" = no local DNS; else the host's LAN IP, e.g. 10.20.0.2
 # TEMPORARY while OmegaOne is staged on the home Management VLAN: reach the home PVE hosts by LAN address.
 # When it moves off-site, point these at addresses reachable from there (kernel-mode Tailscale + routes).

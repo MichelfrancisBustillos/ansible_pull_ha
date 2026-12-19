@@ -63,6 +63,13 @@
     - name: Reload fail2ban
       ansible.builtin.command: fail2ban-client reload
       changed_when: true
+    - name: Reload edge Caddy
+      ansible.builtin.shell: |
+        if [ "$(pct status {{ ha_edge_vmid }} 2>/dev/null)" = "status: running" ]; then
+          pct exec {{ ha_edge_vmid }} -- docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+        fi
+      changed_when: false
+      failed_when: false
     - name: Reload systemd
       ansible.builtin.systemd:
         daemon_reload: true

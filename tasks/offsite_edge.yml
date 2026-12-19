@@ -1,0 +1,56 @@
+---
+# Off-site edge: stages the Caddy/cloudflared stack for the edge CT (created once by ha-edge-provision).
+# Secrets (ha_edge_cf_api_token, ha_edge_tunnel_token) come from vars/vault.yml; without them this is a no-op.
+# Revert: stop CT {{ ha_edge_vmid }}, `pct destroy {{ ha_edge_vmid }}`, remove edge_vmid from services.toml,
+#         delete {{ ha_edge_staging }}, remove "offsite_edge" from role_tasks, delete the tokens from the vault.
+- name: Stage the off-site edge stack
+  when:
+    - ha_edge_cf_api_token is defined
+    - ha_edge_tunnel_token is defined
+  block:
+    - name: Staging directory (owned by the CT's root)
+      ansible.builtin.file:
+        path: "{{ ha_edge_staging }}"
+        state: directory
+        owner: "{{ ha_edge_owner }}"
+        group: "{{ ha_edge_owner }}"
+        mode: "0750"
+
+    - name: Dockerfile
+      ansible.builtin.copy:
+        src: edge/Dockerfile
+        dest: "{{ ha_edge_staging }}/Dockerfile"
+        owner: "{{ ha_edge_owner }}"
+        group: "{{ ha_edge_owner }}"
+        mode: "0644"
+
+    - name: Caddyfile and compose file
+      ansible.builtin.template:
+        src: "edge/{{ item }}.j2"
+        dest: "{{ ha_edge_staging }}/{{ item }}"
+        owner: "{{ ha_edge_owner }}"
+        group: "{{ ha_edge_owner }}"
+        mode: "0644"
+      loop: [Caddyfile, compose.yaml]
+      notify: Reload edge Caddy
+
+    - name: Secrets file (tokens never leave the vault and this file)
+      ansible.builtin.template:
+        src: edge/env.j2
+        dest: "{{ ha_edge_staging }}/.env"
+        owner: "{{ ha_edge_owner }}"
+        group: "{{ ha_edge_owner }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Provisioning script
+      ansible.builtin.template:
+        src: ha-edge-provision.j2
+        dest: /usr/local/sbin/ha-edge-provision
+        owner: root
+        group: root
+        mode: "0750"
+  rescue:
+    - name: Count failure
+      ansible.builtin.set_fact:
+        failure_counter: "{{ failure_counter | int + 1 }}"

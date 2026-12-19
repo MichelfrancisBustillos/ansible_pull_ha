@@ -1,0 +1,37 @@
+# Managed by ansible_pull_ha. Started and stopped as a unit (edge.service) with the CT; no restart policies.
+services:
+  caddy:
+    build: .
+    image: caddy-cloudflare:edge
+    container_name: caddy
+    restart: "no"
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        aliases:
+          - caddy.katoteros.org
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: "no"
+    command: tunnel --no-autoupdate run
+    env_file: .env
+    depends_on:
+      - caddy
+    networks:
+      default:
+        ipv4_address: {{ ha_edge_net_cloudflared }}
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: {{ ha_edge_net }}
+
+volumes:
+  caddy_data:
+  caddy_config:

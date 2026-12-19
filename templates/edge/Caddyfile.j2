@@ -1,0 +1,24 @@
+# Managed by ansible_pull_ha. Off-site edge: serves only the services in ha_standby_forwards.
+# Runs only while the off-site copy is active (the controller starts and stops this CT).
+{
+	acme_dns cloudflare {env.CF_API_TOKEN}
+	servers {
+		# only the cloudflared connector may tell us the visitor IP
+		trusted_proxies static {{ ha_edge_net_cloudflared }}/32
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
+# The tunnel's shared origin (https://caddy.katoteros.org) resolves to this Caddy via a compose network alias.
+caddy.katoteros.org {
+	respond "off-site edge" 200
+}
+{% for f in ha_standby_forwards if f.hosts is defined %}
+
+{{ f.hosts | join(', ') }} {
+	reverse_proxy {{ f.to }} {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Real-IP {client_ip}
+	}
+}
+{% endfor %}

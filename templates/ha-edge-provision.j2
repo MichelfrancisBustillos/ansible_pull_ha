@@ -1,0 +1,71 @@
+#!/bin/bash
+# Managed by ansible_pull_ha. One-time, idempotent creation of the off-site edge CT (Caddy + cloudflared).
+# Run as root on the off-site node:  ha-edge-provision
+# The CT stays STOPPED afterwards; ha-failover starts it only while off-site is active.
+set -euo pipefail
+ID={{ ha_edge_vmid }}; IP={{ ha_edge_ip }}; STAGE={{ ha_edge_staging }}
+TPL=ubuntu-24.04-standard_24.04-2_amd64.tar.zst
+die() { echo "ha-edge-provision: $*" >&2; exit 1; }
+say() { echo "== $*"; }
+[ -s "$STAGE/.env" ] && [ -s "$STAGE/Caddyfile" ] || die "staging files missing in $STAGE (run the play with the vaulted tokens first)"
+[ -s {{ ha_vault_file }} ] || die "{{ ha_vault_file }} missing"
+
+say "template"
+pveam list local | grep -q "$TPL" || pveam download local "$TPL"
+
+if ! pct status "$ID" >/dev/null 2>&1; then
+  say "create CT $ID"
+  pct create "$ID" "local:vztmpl/$TPL" --hostname edge-offsite --cores 2 --memory 2048 --swap 512 \
+    --rootfs "Storage:16" --net0 "name=eth0,bridge={{ ha_standby_bridge }},ip=$IP/24,gw={{ ha_standby_bridge_cidr.split('/')[0] }}" \
+    --nameserver 1.1.1.1 --features nesting=1,keyctl=1 --unprivileged 1 --onboot 0 \
+    --mp0 "$STAGE,mp=/opt/edge,ro=1" --description "Off-site edge: Caddy + cloudflared. Started/stopped by ha-failover."
+fi
+[ "$(pct status "$ID" | awk '{print $2}')" = running ] || pct start "$ID"
+X() { pct exec "$ID" -- "$@"; }
+for _ in $(seq 1 30); do X getent hosts github.com >/dev/null 2>&1 && break; sleep 2; done
+X getent hosts github.com >/dev/null || die "CT has no DNS/internet (check NAT on the standby bridge)"
+
+if ! X test -f /etc/ha-edge-onboarded; then
+  say "onboard with the main ansible_pull repo"
+  pct push "$ID" {{ ha_vault_file }} /root/.vault_pass.txt --perms 0600
+  X bash -c 'export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8; apt-get update -qq && apt-get install -y -qq ansible git curl >/dev/null
+    curl -fsSL -o /tmp/requirements.yml https://raw.githubusercontent.com/MichelfrancisBustillos/ansible_pull/main/requirements.yml
+    ansible-galaxy collection install -r /tmp/requirements.yml >/dev/null
+    ansible-pull -U https://github.com/MichelfrancisBustillos/ansible_pull.git -C main --vault-password-file /root/.vault_pass.txt'
+  X bash -c 'install -o michel -g michel -m 600 /root/.vault_pass.txt /home/michel/.vault_pass.txt && shred -u /root/.vault_pass.txt && touch /etc/ha-edge-onboarded'
+fi
+
+say "edge.service"
+X bash -c 'cat > /etc/systemd/system/edge.service' <<'UNIT'
+[Unit]
+Description=Off-site edge (Caddy + cloudflared)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/edge
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose stop
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+X systemctl daemon-reload
+
+say "build image and obtain certificates (cloudflared is NOT started here)"
+X bash -c 'cd /opt/edge && docker compose build caddy && docker compose up -d caddy'
+n=0
+for _ in $(seq 1 60); do
+  n=$(X docker logs caddy 2>&1 | grep -c "certificate obtained successfully" || true)
+  [ "$n" -ge {{ 1 + (ha_standby_forwards | selectattr('hosts', 'defined') | map(attribute='hosts') | map('length') | sum) }} ] && break; sleep 5
+done
+X docker logs caddy 2>&1 | grep -E "certificate obtained successfully|error" | sed -E 's/.*"identifier":"([^"]+)".*/obtained: \1/' | head -20
+[ "$n" -ge 1 ] || die "no certificates obtained, check: pct exec $ID -- docker logs caddy"
+
+say "park the stack (edge.service starts it on the next CT boot)"
+X bash -c 'cd /opt/edge && docker compose stop'
+X systemctl enable edge.service
+pct shutdown "$ID" --timeout 60 --forceStop 1
+say "done: CT $ID is stopped; ha-failover starts it during a failover"

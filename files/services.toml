@@ -25,6 +25,7 @@ offsite_nameserver = "1.1.1.1"   # no AdGuard off-site; "" = keep whatever the h
 
 [group.bookorbit]
 order = ["authentik", "booklore"]   # start order; stop order is reversed. Authentik must be up first.
+edge_vmid = 113   # off-site Caddy + cloudflared CT; started after the CTs above are healthy, stopped before failback (0/absent = none)
 
 [group.bookorbit.ct.authentik]
 vmid            = 112

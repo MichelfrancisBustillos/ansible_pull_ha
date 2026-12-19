@@ -217,6 +217,22 @@ def off_stop(ct):
     run(["pct", "shutdown", str(ct["vmid"]), "--timeout", "60", "--forceStop", "1"], 150)
 
 
+def edge_start(cfg, g):
+    """Optional off-site edge CT (Caddy + cloudflared). It must only run while off-site serves:
+    Cloudflare would otherwise send half the visitors to a connector whose upstreams are stopped."""
+    vmid = g.get("edge_vmid")
+    if not vmid or off_status({"vmid": vmid}) == "running":
+        return
+    if run(["pct", "start", str(vmid)], 120)[0] != 0:
+        notify(cfg, "Off-site edge did not start", f"CT {vmid} (Caddy/cloudflared) failed to start. Off-site is up but not reachable from the internet.", 1)
+
+
+def edge_stop(g):
+    vmid = g.get("edge_vmid")
+    if vmid and off_status({"vmid": vmid}) == "running":
+        off_stop({"vmid": vmid})
+
+
 def off_readonly(ct):
     for ds in datasets(ct):
         run(["zfs", "set", "readonly=on", ds])
@@ -326,6 +342,8 @@ def do_failover(cfg, name, g, s, why):
         ok = all([off_start(ct) for _, ct in cts(g)])    # starts every CT, in order
         ok = ok and wait_healthy([ct["offsite_health"] for _, ct in cts(g)],
                                  cfg["global"]["start_timeout_s"])
+        if ok:
+            edge_start(cfg, g)
         s.update(mode="OFFSITE_ACTIVE" if ok else "ERROR", fails=0, stable=0)
         st_save(name, s)
         if ok:
@@ -350,6 +368,7 @@ def do_failback(cfg, name, g, s):
                     home_do(cfg, ct, "shutdown")
             for _, ct in cts(g):
                 off_start(ct)
+            edge_start(cfg, g)
             s.update(mode="OFFSITE_ACTIVE", stable=0, failback_after=time.time() + 3600)
             st_save(name, s)
             notify(cfg, f"FAILBACK aborted: {name}", f"{why}. Off-site is serving again; retry in 1 h.", 1)
@@ -361,6 +380,7 @@ def do_failback(cfg, name, g, s):
         ok, err = sync_files(cfg, g, "push")
         if not ok:
             return back_to_offsite(f"file resync failed: {err}")
+        edge_stop(g)                                     # home connectors take over before the standbys stop
         for _, ct in reversed(cts(g)):                   # cutover: stop off-site, final delta
             off_stop(ct)
         for _, ct in cts(g):
@@ -410,6 +430,7 @@ def offsite_active(cfg, name, g, s):
     for _, ct in cts(g):                                 # keep the off-site copy up (host reboots)
         if off_status(ct) != "running":
             off_start(ct)
+    edge_start(cfg, g)
     reach = True
     for _, ct in cts(g):
         hs = home_status(cfg, ct)

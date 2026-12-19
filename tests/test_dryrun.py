@@ -188,6 +188,7 @@ offsite_vlan_tag=""
 offsite_nameserver="10.9.0.1"
 [group.bookorbit]
 order=["authentik","booklore"]
+edge_vmid=113
 [group.bookorbit.ct.authentik]
 vmid=112
 home_node="computron"
@@ -304,7 +305,7 @@ class TestFailover(Base):
         self.assertEqual(self.mode(), "OFFSITE_ACTIVE")
         self.assertEqual((self.off(112), self.off(104)), ("running", "running"))
         starts = [c for c in self.calls() if c.startswith("pct start")]
-        self.assertEqual(starts, ["pct start 112", "pct start 104"], "authentik must start before booklore")
+        self.assertEqual(starts[:2], ["pct start 112", "pct start 104"], "authentik must start before booklore")
         self.assertIn("readonly=off", " ".join(self.calls()))
         self.assertTrue(self.has_notif("FAILOVER started"))
         self.assertTrue(self.has_notif("FAILOVER complete"))
@@ -374,6 +375,22 @@ class TestFailover(Base):
         self.run_ctl("setmode", "bookorbit", "OFFSITE_ACTIVE")
         rc, out = self.run_ctl("failover", "bookorbit")
         self.assertNotEqual(rc, 0)
+
+
+class TestEdge(Base):
+    def test_edge_starts_after_standbys_and_stops_before_cutover(self):
+        self.do_failover()
+        starts = [c for c in self.calls() if c.startswith("pct start")]
+        self.assertEqual(starts, ["pct start 112", "pct start 104", "pct start 113"], "edge starts last")
+        self.assertEqual(self.off(113), "running")
+        (self.W / "home_down").unlink()
+        (self.W / "home_112").write_text("stopped")
+        (self.W / "home_104").write_text("stopped")
+        self.ticks(15)
+        self.assertEqual(self.mode(), "HOME_ACTIVE")
+        self.assertEqual(self.off(113), "stopped")
+        shut = [c for c in self.calls() if c.startswith("pct shutdown")]
+        self.assertEqual(shut[0], "pct shutdown 113", "edge stops first, before the standbys")
 
 
 class TestFailback(Base):
