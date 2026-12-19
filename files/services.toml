@@ -19,9 +19,9 @@ file_sync_min          = 15    # Library rsync interval (the sync timer runs eve
 file_sync_timeout_s    = 7200  # max time for one Library rsync run (first copy is large; rsync resumes next run)
 sync_stale_min         = 30    # alert if no successful dataset replication for this long
 
-offsite_bridge     = "vmbr0"   # bridge the standby CTs attach to at the off-site
+offsite_bridge     = "vmbr1"   # private routed bridge on the off-site node (10.88.0.0/24, created by the play); standbys keep these addresses wherever the node lives
 offsite_vlan_tag   = ""        # "" = untagged
-offsite_nameserver = ""        # "" = keep whatever the home CT config has
+offsite_nameserver = "1.1.1.1"   # no AdGuard off-site; "" = keep whatever the home CT config has
 
 [group.bookorbit]
 order = ["authentik", "booklore"]   # start order; stop order is reversed. Authentik must be up first.
@@ -30,18 +30,18 @@ order = ["authentik", "booklore"]   # start order; stop order is reversed. Authe
 vmid            = 112
 home_node       = "computron.katoteros.org"
 home_health     = "http://192.168.97.214/-/health/live/"   # home CT directly (not via Caddy); port 80, 9000 is not exposed
-offsite_health  = "http://192.168.99.121/-/health/live/"   # same check against the off-site CT
-ip4             = "192.168.99.121/24"   # TEMPORARY: OmegaOne is staged on the home Management VLAN; change when it moves off-site
-gw4             = "192.168.99.1"
+offsite_health  = "http://10.88.0.121/-/health/live/"   # same check against the off-site CT
+ip4             = "10.88.0.121/24"      # private bridge vmbr1; never changes when the node moves
+gw4             = "10.88.0.1"
 mounts          = []
 
 [group.bookorbit.ct.booklore]
 vmid            = 104
 home_node       = "blazewake.katoteros.org"
 home_health     = "http://192.168.97.43:6060/"   # no dedicated health route found; unknown paths return the SPA page, so "/" is the check
-offsite_health  = "http://192.168.99.122:6060/"
-ip4             = "192.168.99.122/24"   # TEMPORARY, see authentik
-gw4             = "192.168.99.1"
+offsite_health  = "http://10.88.0.122:6060/"
+ip4             = "10.88.0.122/24"
+gw4             = "10.88.0.1"
 # The home CT bind-mounts /mnt/Ark. Off-site, only Library exists, replicated to the Bulk pool.
 mounts          = ["mp0: /Bulk/library,mp=/mnt/Ark/Library"]
 

@@ -584,6 +584,18 @@ class TestOnboard(Base):
         b = re.search(r"hwaddr=([0-9A-F:]+)", (self.t / "lxc" / "104.conf").read_text())[1]
         self.assertEqual(a, b)
 
+    def test_reconf_rewrites_standby_and_refuses_when_not_home_active(self):
+        self.run_ctl("onboard", "bookorbit", "booklore")
+        good = (self.t / "lxc" / "104.conf").read_text()
+        (self.t / "lxc" / "104.conf").write_text(good.replace("memory: 4096", "memory: 1"))
+        rc, out = self.run_ctl("reconf", "bookorbit", "booklore")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual((self.t / "lxc" / "104.conf").read_text(), good)
+        self.run_ctl("setmode", "bookorbit", "OFFSITE_ACTIVE")
+        rc, out = self.run_ctl("reconf", "bookorbit", "booklore")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("not HOME_ACTIVE", out)
+
     def test_onboard_refuses_existing_ct(self):
         self.run_ctl("onboard", "bookorbit", "booklore")
         rc, out = self.run_ctl("onboard", "bookorbit", "booklore")

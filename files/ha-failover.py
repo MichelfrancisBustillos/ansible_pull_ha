@@ -7,6 +7,7 @@
   drift | prune         daily housekeeping (standby config drift, old snapshots)
   failover G | failback G | pause G | resume G | setmode G MODE
   onboard G CT          seed a standby CT from its home CT
+  reconf G CT           rewrite a stopped standby CT's config from services.toml (after changing ip4/bridge/mounts)
   notify-test           send a test PushOver message
 
 Single config file: /etc/ha-failover/services.toml (rendered by ansible_pull_ha).
@@ -607,6 +608,20 @@ def cmd_onboard(cfg, name, ctname):
     log(f"standby CT {ct['vmid']} written. Review: pct config {ct['vmid']}. Do NOT start it while home is active.")
 
 
+def cmd_reconf(cfg, name, ctname):
+    ct = cfg["group"][name]["ct"][ctname]
+    target = PVE_LXC / f"{ct['vmid']}.conf"
+    if not target.exists():
+        sys.exit(f"CT {ct['vmid']} is not onboarded; use onboard")
+    if st_load(name)["mode"] != "HOME_ACTIVE":
+        sys.exit(f"{name} is not HOME_ACTIVE; refusing to touch a standby that may be running")
+    rc, txt = ssh(cfg, ct["home_node"], f"{RP} config {ct['vmid']}")
+    if rc:
+        sys.exit(f"cannot read home config: {txt}")
+    target.write_text(standby_conf(cfg, txt, ct))
+    log(f"standby CT {ct['vmid']} config rewritten from {CONF}")
+
+
 def cmd_drift(cfg):
     for grp in cfg["group"].values():
         for _, ct in cts(grp):
@@ -649,6 +664,8 @@ def main():
             cmd_prune(cfg)
         elif cmd == "onboard":
             cmd_onboard(cfg, *args)
+        elif cmd == "reconf":
+            cmd_reconf(cfg, *args)
         elif cmd in ("failover", "failback", "pause", "resume"):
             cmd_manual(cfg, cmd, args[0])
         elif cmd == "setmode":

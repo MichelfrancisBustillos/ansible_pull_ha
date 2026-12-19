@@ -67,6 +67,9 @@
       ansible.builtin.service:
         name: dnsmasq
         state: restarted
+    - name: Bring up standby bridge
+      ansible.builtin.command: ifup {{ ha_standby_bridge }}
+      changed_when: true
     - name: Apply ARC cap
       ansible.builtin.copy:
         dest: /sys/module/zfs/parameters/zfs_arc_max

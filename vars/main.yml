@@ -21,6 +21,12 @@ ha_ssh_from: ""
 
 # --- offsite ---
 ha_zfs_arc_max_bytes: 4294967296       # 4 GiB, leaves the rest for the standby CTs
+# Private routed bridge for the standby CTs: their addresses never change when the node moves.
+# Advertise ha_standby_subnet as a Tailscale subnet route (main ansible_pull repo) so home can reach it.
+ha_standby_bridge: vmbr1
+ha_standby_bridge_cidr: 10.88.0.1/24
+ha_standby_subnet: 10.88.0.0/24
+ha_uplink: vmbr0                       # standby CTs reach the internet through this, NATed
 ha_offsite_dnsmasq_listen: ""          # "" = no local DNS; else the host's LAN IP, e.g. 10.20.0.2
 # TEMPORARY while OmegaOne is staged on the home Management VLAN: reach the home PVE hosts by LAN address.
 # When it moves off-site, point these at addresses reachable from there (kernel-mode Tailscale + routes).

@@ -23,6 +23,29 @@
         state: present
         install_recommends: false
 
+    - name: Private routed bridge for the standby CTs
+      ansible.builtin.copy:
+        dest: /etc/network/interfaces.d/ha-failover
+        mode: "0644"
+        content: |
+          # Managed by ansible_pull_ha: standby CTs live here; tailnet traffic is routed, internet traffic is NATed.
+          auto {{ ha_standby_bridge }}
+          iface {{ ha_standby_bridge }} inet static
+              address {{ ha_standby_bridge_cidr }}
+              bridge-ports none
+              bridge-stp off
+              bridge-fd 0
+              post-up iptables -t nat -A POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
+              post-down iptables -t nat -D POSTROUTING -s {{ ha_standby_subnet }} -o {{ ha_uplink }} -j MASQUERADE
+      notify: Bring up standby bridge
+
+    - name: Enable IPv4 forwarding (standby bridge and Tailscale subnet routing)
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        sysctl_file: /etc/sysctl.d/99-ha-failover.conf
+        reload: true
+
     - name: Cap the ZFS ARC
       ansible.builtin.copy:
         dest: /etc/modprobe.d/zfs-arc.conf
