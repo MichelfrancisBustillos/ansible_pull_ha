@@ -9,7 +9,7 @@ ssh_user   = "hafailover"                  # limited user on the home PVE hosts
 ssh_key    = "/root/.ssh/ha-failover"      # generated on the off-site node by the play
 joplin_url = "joplin://x-callback-url/openNote?id=14ea8ecf97024c2b8d83e95c914bba92"  # link to the runbook note, shown in PushOver messages
 internet_probes = ["1.1.1.1", "9.9.9.9"]   # off-site internet check; if both fail the controller does nothing ("blind")
-heartbeat_url   = ""                       # optional second opinion on "is home up" (Uptime Kuma push/status URL). "" = off
+heartbeat_url   = "https://auth.katoteros.org/-/health/live/"   # tailnet-independent "is home up" probe (internet -> Cloudflare tunnel -> home Caddy -> Authentik). Vetoes failover when home is unreachable over the tailnet but this still answers. "" = off
 
 fail_threshold_min     = 5     # home unhealthy this many ticks in a row -> failover
 failback_stable_min    = 15    # home reachable this many ticks in a row -> failback

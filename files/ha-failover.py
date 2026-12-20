@@ -86,7 +86,8 @@ def ssh(cfg, node, remote, timeout=30):
 
 def http_ok(url, t=5):
     try:
-        with urllib.request.urlopen(url, timeout=t) as r:
+        req = urllib.request.Request(url, headers={"User-Agent": "ha-failover"})  # Cloudflare 1010 blocks Python-urllib
+        with urllib.request.urlopen(req, timeout=t) as r:
             return r.status < 400
     except Exception:
         return False
