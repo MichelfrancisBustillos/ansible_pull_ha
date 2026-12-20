@@ -502,7 +502,7 @@ def cmd_tick(cfg):
     write_metrics(cfg, states)
     if KUMA.exists():
         try:
-            urllib.request.urlopen(KUMA.read_text().strip() + "?status=up&msg=tick", timeout=10)
+            urllib.request.urlopen(urllib.request.Request(KUMA.read_text().strip() + "?status=up&msg=tick", headers={"User-Agent": "ha-failover"}), timeout=10)  # Cloudflare 1010 blocks the default Python UA
         except Exception as e:
             log(f"kuma push failed: {e}")
 
