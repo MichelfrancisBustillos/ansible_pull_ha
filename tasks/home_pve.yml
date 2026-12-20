@@ -62,7 +62,7 @@
       notify: Reload fail2ban
 
     - name: Validate sshd config before anything reloads
-      ansible.builtin.command: sshd -t
+      ansible.builtin.command: /usr/sbin/sshd -t
       changed_when: false
   rescue:
     - name: Remove the sshd drop-in if it may be the cause
